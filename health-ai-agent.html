@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PULSE — Personal Health AI</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c10; --surface: #0e1419; --surface2: #141c24;
+    --border: #1e2d3d; --accent: #00e5ff; --accent2: #ff4d6d;
+    --accent3: #39ff8f; --text: #e8f4f8; --muted: #4a6580; --warn: #ffb347;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; min-height: 100vh; overflow-x: hidden; }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background-image: linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+  .container { max-width: 900px; margin: 0 auto; padding: 32px 20px; position: relative; z-index: 1; }
+
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 40px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), #0080ff); display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 0 20px rgba(0,229,255,0.3); }
+  .logo-text { font-size: 22px; font-weight: 800; letter-spacing: 4px; color: var(--accent); text-shadow: 0 0 20px rgba(0,229,255,0.4); }
+  .logo-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 2px; }
+  .status-pill { display: flex; align-items: center; gap: 6px; font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent3); background: rgba(57,255,143,0.07); border: 1px solid rgba(57,255,143,0.2); padding: 6px 14px; border-radius: 20px; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent3); animation: blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+
+  .section-label { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 24px; position: relative; overflow: hidden; }
+  .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--accent), transparent); }
+  .card-title { font-size: 14px; font-weight: 700; letter-spacing: 1px; margin-bottom: 16px; }
+
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  label { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  input, textarea, select { background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'Space Mono', monospace; font-size: 12px; padding: 10px 12px; border-radius: 8px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; width: 100%; }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0,229,255,0.1); }
+  textarea { resize: vertical; min-height: 80px; line-height: 1.6; }
+  select option { background: var(--surface2); }
+
+  /* Google Fit Connect */
+  .fit-connect-btn {
+    display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+    background: linear-gradient(135deg, rgba(66,133,244,0.15), rgba(66,133,244,0.05));
+    border: 1px solid rgba(66,133,244,0.4); border-radius: 12px;
+    cursor: pointer; transition: all 0.3s; width: 100%; color: var(--text);
+    font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+  }
+  .fit-connect-btn:hover { border-color: rgba(66,133,244,0.8); box-shadow: 0 0 20px rgba(66,133,244,0.2); }
+  .fit-connect-btn .g-icon { font-size: 22px; }
+  .fit-connect-btn .btn-label { flex: 1; text-align: left; }
+  .fit-connect-btn .btn-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .fit-status { display: none; }
+  .fit-status.connected { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(57,255,143,0.06); border: 1px solid rgba(57,255,143,0.2); border-radius: 10px; font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent3); }
+  .fit-status.error { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(255,77,109,0.06); border: 1px solid rgba(255,77,109,0.2); border-radius: 10px; font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent2); }
+
+  .fit-data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 16px; }
+  .fit-metric { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+  .fit-metric-val { font-size: 20px; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+  .fit-metric-label { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+
+  .disconnect-btn { background: none; border: 1px solid rgba(255,77,109,0.3); color: var(--accent2); font-family: 'Space Mono', monospace; font-size: 10px; padding: 4px 10px; border-radius: 6px; cursor: pointer; margin-left: auto; transition: all 0.2s; }
+  .disconnect-btn:hover { border-color: var(--accent2); background: rgba(255,77,109,0.08); }
+
+  /* Upload */
+  .upload-zone { border: 2px dashed var(--border); border-radius: 12px; padding: 30px 20px; text-align: center; cursor: pointer; transition: all 0.3s; position: relative; background: var(--surface2); }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(0,229,255,0.04); box-shadow: 0 0 20px rgba(0,229,255,0.08); }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; padding: 0; font-size: 0; }
+  .upload-icon { font-size: 36px; margin-bottom: 10px; }
+  .upload-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .upload-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); line-height: 1.6; }
+  .previews { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .chip { display: flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-family: 'Space Mono', monospace; font-size: 10px; max-width: 220px; }
+  .chip.img-chip { border-color: rgba(0,229,255,0.3); }
+  .chip.pdf-chip { border-color: rgba(255,179,71,0.3); }
+  .chip img { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; flex-shrink: 0; }
+  .chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .chip-del { background: none; border: none; color: var(--accent2); cursor: pointer; font-size: 15px; padding: 0; flex-shrink: 0; }
+  .upload-ok { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--accent3); background: rgba(57,255,143,0.05); border: 1px solid rgba(57,255,143,0.15); padding: 10px 14px; border-radius: 8px; margin-top: 12px; display: none; }
+
+  /* Data cards */
+  .data-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  @media(max-width:600px){ .data-row{grid-template-columns:1fr} }
+  .data-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; position: relative; overflow: hidden; transition: border-color 0.2s; }
+  .data-card:hover { border-color: rgba(0,229,255,0.3); }
+  .data-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+  .ring-card::before { content:''; position:absolute; top:0;left:0;right:0;height:2px; background:linear-gradient(90deg,#ff4d6d,transparent); }
+  .renpho-card::before { content:''; position:absolute; top:0;left:0;right:0;height:2px; background:linear-gradient(90deg,var(--accent3),transparent); }
+  .m2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Autofilled field highlight */
+  input.autofilled { border-color: rgba(57,255,143,0.4); background: rgba(57,255,143,0.04); }
+
+  /* Analyze button */
+  .analyze-btn { width: 100%; padding: 16px; background: linear-gradient(135deg, rgba(0,229,255,0.15), rgba(0,128,255,0.1)); border: 1px solid var(--accent); color: var(--accent); font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 3px; border-radius: 12px; cursor: pointer; transition: all 0.3s; text-transform: uppercase; position: relative; overflow: hidden; margin-bottom: 24px; }
+  .analyze-btn::before { content:''; position:absolute;inset:0; background:linear-gradient(135deg,rgba(0,229,255,0.2),rgba(0,128,255,0.2)); opacity:0; transition:opacity 0.3s; }
+  .analyze-btn:hover::before { opacity:1; }
+  .analyze-btn:hover { box-shadow: 0 0 30px rgba(0,229,255,0.2); }
+  .analyze-btn:disabled { opacity:0.4; cursor:not-allowed; border-color:var(--muted); color:var(--muted); }
+  .btn-inner { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:10px; }
+  .dots { display:none; gap:4px; align-items:center; }
+  .dots span { width:6px; height:6px; border-radius:50%; background:var(--accent); animation:dp 1.2s infinite; }
+  .dots span:nth-child(2){animation-delay:.2s} .dots span:nth-child(3){animation-delay:.4s}
+  @keyframes dp{ 0%,80%,100%{transform:scale(0.6);opacity:0.4} 40%{transform:scale(1);opacity:1} }
+
+  /* Response */
+  .response-panel { background:var(--surface); border:1px solid var(--border); border-radius:16px; overflow:hidden; display:none; }
+  .response-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border); background:var(--surface2); }
+  .response-title { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; letter-spacing:2px; color:var(--accent); }
+  .response-time { font-family:'Space Mono',monospace; font-size:10px; color:var(--muted); }
+  .response-body { padding:24px; }
+  .directives { display:flex; flex-direction:column; gap:12px; }
+  .directive { display:flex; gap:14px; padding:16px; border-radius:10px; border:1px solid; animation:si 0.4s ease both; }
+  @keyframes si{ from{opacity:0;transform:translateX(-10px)} to{opacity:1;transform:translateX(0)} }
+  .directive.do{background:rgba(57,255,143,0.05);border-color:rgba(57,255,143,0.2)}
+  .directive.dont{background:rgba(255,77,109,0.05);border-color:rgba(255,77,109,0.2)}
+  .directive.info{background:rgba(0,229,255,0.05);border-color:rgba(0,229,255,0.2)}
+  .directive.warn{background:rgba(255,179,71,0.05);border-color:rgba(255,179,71,0.2)}
+  .d-icon{font-size:18px;flex-shrink:0;margin-top:2px}
+  .d-label{font-family:'Space Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;margin-bottom:4px}
+  .do .d-label{color:var(--accent3)} .dont .d-label{color:var(--accent2)} .info .d-label{color:var(--accent)} .warn .d-label{color:var(--warn)}
+  .d-text{font-size:13px;line-height:1.6}
+  .raw{font-family:'Space Mono',monospace;font-size:12px;line-height:1.8;white-space:pre-wrap}
+
+  /* History */
+  .history-section{margin-top:24px}
+  .h-item{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin-bottom:8px;font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:10px;transition:all 0.2s}
+  .h-item:hover{border-color:rgba(0,229,255,0.2);color:var(--text)}
+  .h-time{color:var(--accent);flex-shrink:0}
+  .clear-btn{background:none;border:1px solid var(--border);color:var(--muted);font-family:'Space Mono',monospace;font-size:10px;padding:4px 10px;border-radius:6px;cursor:pointer;letter-spacing:1px;transition:all 0.2s}
+  .clear-btn:hover{border-color:var(--accent2);color:var(--accent2)}
+  .err{font-family:'Space Mono',monospace;font-size:12px;color:var(--accent2);background:rgba(255,77,109,0.07);border:1px solid rgba(255,77,109,0.2);padding:14px 18px;border-radius:10px;margin-top:12px}
+
+  ::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-track{background:var(--surface)} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-icon">💓</div>
+      <div>
+        <div class="logo-text">PULSE</div>
+        <div class="logo-sub">Personal Health AI</div>
+      </div>
+    </div>
+    <div class="status-pill"><div class="status-dot"></div><span id="statusText">LIVE ANALYSIS</span></div>
+  </div>
+
+  <!-- Groq API Key -->
+  <div class="section-label">// Groq API Key</div>
+  <div class="card">
+    <div class="card-title">🔑 CONNECT YOUR AI</div>
+    <div class="field">
+      <label>Paste your Groq API Key (starts with gsk_...)</label>
+      <input type="password" id="apiKey" placeholder="gsk_xxxxxxxxxxxxxxxxxxxxxxxx" oninput="saveKey()">
+    </div>
+    <div style="margin-top:10px;font-family:'Space Mono',monospace;font-size:10px;color:var(--muted)">
+      🔒 Saved in your browser only. Never shared. Free key at console.groq.com
+    </div>
+  </div>
+
+  <!-- Google Fit -->
+  <div class="section-label">// Google Fit (Samsung Health + Renpho)</div>
+  <div class="card">
+    <div class="card-title">🏃 AUTO-SYNC YOUR DATA</div>
+
+    <!-- Not connected state -->
+    <div id="fitNotConnected">
+      <button class="fit-connect-btn" onclick="connectGoogleFit()">
+        <span class="g-icon">🔵</span>
+        <div class="btn-label">
+          <div>Connect Google Fit</div>
+          <div class="btn-sub">Auto-imports steps, heart rate, sleep, weight & more</div>
+        </div>
+        <span>→</span>
+      </button>
+      <div style="margin-top:12px;font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);line-height:1.8">
+        💡 Make sure Samsung Health and Renpho are connected to Google Fit first<br>
+        Samsung Health → Settings → Connected Services → Google Fit
+      </div>
+    </div>
+
+    <!-- Connected state -->
+    <div id="fitConnected" style="display:none">
+      <div class="fit-status connected" id="fitStatusBar">
+        <span>✅</span>
+        <span>Google Fit connected — data loaded for today</span>
+        <button class="disconnect-btn" onclick="disconnectFit()">Disconnect</button>
+      </div>
+      <div class="fit-data-grid" id="fitDataGrid"></div>
+    </div>
+
+    <!-- Error state -->
+    <div class="fit-status error" id="fitError" style="display:none">
+      <span>⚠️</span>
+      <span id="fitErrorMsg">Could not connect to Google Fit.</span>
+    </div>
+  </div>
+
+  <!-- Upload -->
+  <div class="section-label">// Upload Screenshots or PDFs</div>
+  <div class="card">
+    <div class="card-title">📎 ATTACH HEALTH FILES</div>
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" multiple accept="image/*,.pdf" onchange="handleFiles(this.files)">
+      <div class="upload-icon">📂</div>
+      <div class="upload-title">Drop files here or click to browse</div>
+      <div class="upload-sub">
+        📱 Ring app screenshots &nbsp;·&nbsp; ⚖️ Renpho screenshots<br>
+        🩸 Blood report PDFs &nbsp;·&nbsp; 📄 Any health document
+      </div>
+    </div>
+    <div class="previews" id="previews"></div>
+    <div class="upload-ok" id="uploadOk">✅ Files attached! AI will read and extract all data from them automatically.</div>
+  </div>
+
+  <!-- Profile -->
+  <div class="section-label">// Your Health Profile</div>
+  <div class="card">
+    <div class="card-title">PERSONAL CONTEXT</div>
+    <div class="grid2">
+      <div class="field">
+        <label>Age</label>
+        <input type="number" id="age" placeholder="e.g. 32">
+      </div>
+      <div class="field">
+        <label>Goal</label>
+        <select id="goal">
+          <option value="">Select goal...</option>
+          <option value="fat loss">Fat Loss</option>
+          <option value="muscle gain">Muscle Gain</option>
+          <option value="endurance">Endurance / Cardio</option>
+          <option value="general health">General Health</option>
+          <option value="recovery">Injury Recovery</option>
+          <option value="longevity">Longevity</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column:span 2">
+        <label>Blood Report Notes (skip if uploading PDF)</label>
+        <textarea id="bloodReport" placeholder="e.g. Vitamin D deficient (18 ng/mL), Ferritin low (12), HbA1c borderline 5.8%..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual data -->
+  <div class="section-label">// Manual Data (auto-filled from Google Fit if connected)</div>
+  <div class="data-row">
+    <div class="data-card ring-card">
+      <div class="data-head"><span>💍</span> RING / ACTIVITY</div>
+      <div class="m2">
+        <div class="field"><label>Readiness</label><input type="number" id="readiness" placeholder="0–100"></div>
+        <div class="field"><label>Sleep Score</label><input type="number" id="sleep" placeholder="0–100"></div>
+        <div class="field"><label>HRV (ms)</label><input type="number" id="hrv" placeholder="e.g. 48"></div>
+        <div class="field"><label>Resting HR</label><input type="number" id="restingHr" placeholder="e.g. 58"></div>
+        <div class="field"><label>Sleep (hrs)</label><input type="number" id="sleepHours" placeholder="e.g. 7.5" step="0.1"></div>
+        <div class="field"><label>Steps</label><input type="number" id="steps" placeholder="e.g. 8400"></div>
+      </div>
+    </div>
+    <div class="data-card renpho-card">
+      <div class="data-head"><span>⚖️</span> BODY COMPOSITION</div>
+      <div class="m2">
+        <div class="field"><label>Weight (kg)</label><input type="number" id="weight" placeholder="e.g. 78.5" step="0.1"></div>
+        <div class="field"><label>Body Fat %</label><input type="number" id="bodyFat" placeholder="e.g. 22.4" step="0.1"></div>
+        <div class="field"><label>Muscle (kg)</label><input type="number" id="muscleMass" placeholder="e.g. 58.2" step="0.1"></div>
+        <div class="field"><label>BMI</label><input type="number" id="bmi" placeholder="e.g. 24.1" step="0.1"></div>
+        <div class="field"><label>Visceral Fat</label><input type="number" id="visceralFat" placeholder="e.g. 8" step="0.5"></div>
+        <div class="field"><label>Body Water %</label><input type="number" id="bodyWater" placeholder="e.g. 58.3" step="0.1"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px">
+    <div class="field">
+      <label>Anything else today? (stress, alcohol, soreness, illness, travel...)</label>
+      <textarea id="extra" placeholder="e.g. Feeling stressed, had 2 drinks last night, slight left knee soreness..."></textarea>
+    </div>
+  </div>
+
+  <!-- Analyze -->
+  <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">
+    <div class="btn-inner">
+      <span id="btnText">⚡ ANALYZE & GET DIRECTIONS</span>
+      <div class="dots" id="dots"><span></span><span></span><span></span></div>
+    </div>
+  </button>
+
+  <!-- Response -->
+  <div class="response-panel" id="responsePanel">
+    <div class="response-head">
+      <div class="response-title"><span>🧠</span><span>AI HEALTH DIRECTIVE</span></div>
+      <div class="response-time" id="responseTime"></div>
+    </div>
+    <div class="response-body">
+      <div class="directives" id="directives"></div>
+    </div>
+  </div>
+
+  <div id="errMsg"></div>
+
+  <!-- History -->
+  <div class="history-section" id="historySec" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <div class="section-label" style="margin-bottom:0">// Session History</div>
+      <button class="clear-btn" onclick="clearHistory()">CLEAR</button>
+    </div>
+    <div id="historyList"></div>
+  </div>
+
+</div>
+
+<script>
+  const CLIENT_ID = '689201721130-5jobkcbi6cagtb3i3f798av4mdi8bb0a.apps.googleusercontent.com';
+  const SCOPES = 'https://www.googleapis.com/auth/fitness.activity.read https://www.googleapis.com/auth/fitness.heart_rate.read https://www.googleapis.com/auth/fitness.sleep.read https://www.googleapis.com/auth/fitness.body.read';
+
+  let sessionHistory = [];
+  let attachedFiles = [];
+  let fitAccessToken = null;
+  let fitData = {};
+  let tokenClient = null;
+
+  window.onload = () => {
+    const k = localStorage.getItem('pulse_groq_key');
+    if (k) document.getElementById('apiKey').value = k;
+
+    // Init Google token client
+    if (window.google) initGoogleClient();
+    else document.querySelector('script[src*="gsi"]').addEventListener('load', initGoogleClient);
+
+    // Drag and drop
+    const zone = document.getElementById('uploadZone');
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+    zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag'); handleFiles(e.dataTransfer.files); });
+  };
+
+  function initGoogleClient() {
+    try {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: handleTokenResponse
+      });
+    } catch(e) { console.error('Google init error:', e); }
+  }
+
+  function connectGoogleFit() {
+    if (!tokenClient) { showFitError('Google Sign-In not loaded yet. Please refresh the page.'); return; }
+    tokenClient.requestAccessToken();
+  }
+
+  async function handleTokenResponse(response) {
+    if (response.error) { showFitError('Sign-in was cancelled or failed. Please try again.'); return; }
+    fitAccessToken = response.access_token;
+    await fetchGoogleFitData();
+  }
+
+  async function fetchGoogleFitData() {
+    try {
+      const now = Date.now();
+      const startOfDay = new Date(); startOfDay.setHours(0,0,0,0);
+      const startMs = startOfDay.getTime();
+
+      const headers = { Authorization: `Bearer ${fitAccessToken}` };
+
+      // Fetch steps, heart rate, weight, sleep in parallel
+      const [stepsRes, hrRes, weightRes, sleepRes, caloriesRes] = await Promise.all([
+        fetchFitAggregate('com.google.step_count.delta', 'com.google.step_count.cumulative', startMs, now, headers),
+        fetchFitAggregate('com.google.heart_rate.bpm', 'com.google.heart_rate.summary', startMs, now, headers),
+        fetchFitAggregate('com.google.weight', 'com.google.weight.summary', startMs - 7*86400000, now, headers),
+        fetchSleep(startMs - 86400000, now, headers),
+        fetchFitAggregate('com.google.calories.expended', 'com.google.calories.expended', startMs, now, headers),
+      ]);
+
+      fitData = {};
+
+      // Steps
+      const steps = extractBucketVal(stepsRes, 'intVal');
+      if (steps) { fitData.steps = steps; setField('steps', steps); }
+
+      // Resting HR
+      const hr = extractBucketVal(hrRes, 'fpVal', 'min');
+      if (hr) { fitData.restingHr = Math.round(hr); setField('restingHr', Math.round(hr)); }
+
+      // Weight
+      const weight = extractBucketVal(weightRes, 'fpVal', 'average');
+      if (weight) { fitData.weight = weight.toFixed(1); setField('weight', weight.toFixed(1)); }
+
+      // Sleep
+      if (sleepRes) { fitData.sleepHours = sleepRes; setField('sleepHours', sleepRes); }
+
+      // Calories
+      const cal = extractBucketVal(caloriesRes, 'fpVal');
+      if (cal) fitData.calories = Math.round(cal);
+
+      showFitConnected();
+
+    } catch(e) {
+      console.error(e);
+      showFitError('Connected but could not load data. Make sure Samsung Health is synced to Google Fit.');
+    }
+  }
+
+  async function fetchFitAggregate(dataTypeName, dataSourceId, startMs, endMs, headers) {
+    try {
+      const res = await fetch('https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          aggregateBy: [{ dataTypeName }],
+          bucketByTime: { durationMillis: endMs - startMs },
+          startTimeMillis: startMs,
+          endTimeMillis: endMs
+        })
+      });
+      return await res.json();
+    } catch { return null; }
+  }
+
+  async function fetchSleep(startMs, endMs, headers) {
+    try {
+      const res = await fetch(`https://www.googleapis.com/fitness/v1/users/me/sessions?startTime=${new Date(startMs).toISOString()}&endTime=${new Date(endMs).toISOString()}&activityType=72`, { headers });
+      const data = await res.json();
+      if (data.session && data.session.length > 0) {
+        const s = data.session[0];
+        const hrs = ((s.endTimeMillis - s.startTimeMillis) / 3600000).toFixed(1);
+        return hrs;
+      }
+    } catch {}
+    return null;
+  }
+
+  function extractBucketVal(data, valKey, which = 'sum') {
+    try {
+      const points = data.bucket?.[0]?.dataset?.[0]?.point;
+      if (!points || points.length === 0) return null;
+      const vals = points.flatMap(p => p.value.map(v => v[valKey])).filter(Boolean);
+      if (vals.length === 0) return null;
+      if (which === 'sum') return vals.reduce((a, b) => a + b, 0);
+      if (which === 'min') return Math.min(...vals);
+      if (which === 'average') return vals.reduce((a, b) => a + b, 0) / vals.length;
+      return vals[0];
+    } catch { return null; }
+  }
+
+  function setField(id, val) {
+    const el = document.getElementById(id);
+    if (el && !el.value) {
+      el.value = val;
+      el.classList.add('autofilled');
+    }
+  }
+
+  function showFitConnected() {
+    document.getElementById('fitNotConnected').style.display = 'none';
+    document.getElementById('fitConnected').style.display = 'block';
+    document.getElementById('fitError').style.display = 'none';
+
+    const grid = document.getElementById('fitDataGrid');
+    grid.innerHTML = '';
+    const metrics = [
+      { label: 'Steps', val: fitData.steps ? fitData.steps.toLocaleString() : '—', unit: '' },
+      { label: 'Resting HR', val: fitData.restingHr || '—', unit: 'bpm' },
+      { label: 'Weight', val: fitData.weight || '—', unit: 'kg' },
+      { label: 'Sleep', val: fitData.sleepHours || '—', unit: 'hrs' },
+      { label: 'Calories', val: fitData.calories ? fitData.calories.toLocaleString() : '—', unit: 'kcal' },
+    ];
+    metrics.forEach(m => {
+      const div = document.createElement('div');
+      div.className = 'fit-metric';
+      div.innerHTML = `<div class="fit-metric-val">${m.val}<span style="font-size:11px;color:var(--muted)"> ${m.unit}</span></div><div class="fit-metric-label">${m.label}</div>`;
+      grid.appendChild(div);
+    });
+
+    document.getElementById('statusText').textContent = 'FIT CONNECTED';
+  }
+
+  function showFitError(msg) {
+    document.getElementById('fitError').style.display = 'flex';
+    document.getElementById('fitErrorMsg').textContent = msg;
+  }
+
+  function disconnectFit() {
+    fitAccessToken = null;
+    fitData = {};
+    document.getElementById('fitNotConnected').style.display = 'block';
+    document.getElementById('fitConnected').style.display = 'none';
+    document.getElementById('fitError').style.display = 'none';
+    document.getElementById('statusText').textContent = 'LIVE ANALYSIS';
+    // Clear autofilled fields
+    document.querySelectorAll('.autofilled').forEach(el => { el.value = ''; el.classList.remove('autofilled'); });
+  }
+
+  function saveKey() {
+    const k = document.getElementById('apiKey').value.trim();
+    if (k) localStorage.setItem('pulse_groq_key', k);
+  }
+
+  function handleFiles(list) {
+    Array.from(list).forEach(file => {
+      const isImage = file.type.startsWith('image/');
+      const isPdf = file.type === 'application/pdf';
+      if (!isImage && !isPdf) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        attachedFiles.push({ name: file.name, base64: e.target.result.split(',')[1], mediaType: file.type, isImage, isPdf });
+        renderPreviews();
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPreviews() {
+    const container = document.getElementById('previews');
+    container.innerHTML = '';
+    attachedFiles.forEach((f, i) => {
+      const chip = document.createElement('div');
+      chip.className = `chip ${f.isImage ? 'img-chip' : 'pdf-chip'}`;
+      chip.innerHTML = f.isImage
+        ? `<img src="data:${f.mediaType};base64,${f.base64}" alt="${f.name}"><span class="chip-name">${f.name}</span><button class="chip-del" onclick="removeFile(${i})">✕</button>`
+        : `<span style="font-size:20px">📄</span><span class="chip-name">${f.name}</span><button class="chip-del" onclick="removeFile(${i})">✕</button>`;
+      container.appendChild(chip);
+    });
+    document.getElementById('uploadOk').style.display = attachedFiles.length > 0 ? 'block' : 'none';
+  }
+
+  function removeFile(i) { attachedFiles.splice(i, 1); renderPreviews(); }
+
+  function v(id) { return document.getElementById(id)?.value?.trim() || null; }
+
+  function buildPrompt() {
+    const parts = [];
+    if (v('age')) parts.push(`Age: ${v('age')}`);
+    if (v('goal')) parts.push(`Goal: ${v('goal')}`);
+    if (v('bloodReport')) parts.push(`Blood Report Notes: ${v('bloodReport')}`);
+
+    // Google Fit data
+    if (fitData.steps) parts.push(`Steps (Google Fit): ${fitData.steps}`);
+    if (fitData.restingHr) parts.push(`Resting HR (Google Fit): ${fitData.restingHr}bpm`);
+    if (fitData.weight) parts.push(`Weight (Google Fit): ${fitData.weight}kg`);
+    if (fitData.sleepHours) parts.push(`Sleep Duration (Google Fit): ${fitData.sleepHours}hrs`);
+    if (fitData.calories) parts.push(`Calories burned (Google Fit): ${fitData.calories}kcal`);
+
+    // Manual fields
+    if (v('readiness')) parts.push(`Readiness Score: ${v('readiness')}/100`);
+    if (v('sleep')) parts.push(`Sleep Score: ${v('sleep')}/100`);
+    if (v('hrv')) parts.push(`HRV: ${v('hrv')}ms`);
+    if (v('restingHr') && !fitData.restingHr) parts.push(`Resting HR: ${v('restingHr')}bpm`);
+    if (v('sleepHours') && !fitData.sleepHours) parts.push(`Sleep: ${v('sleepHours')}hrs`);
+    if (v('steps') && !fitData.steps) parts.push(`Steps: ${v('steps')}`);
+    if (v('weight') && !fitData.weight) parts.push(`Weight: ${v('weight')}kg`);
+    if (v('bodyFat')) parts.push(`Body Fat: ${v('bodyFat')}%`);
+    if (v('muscleMass')) parts.push(`Muscle Mass: ${v('muscleMass')}kg`);
+    if (v('bmi')) parts.push(`BMI: ${v('bmi')}`);
+    if (v('visceralFat')) parts.push(`Visceral Fat: ${v('visceralFat')}`);
+    if (v('bodyWater')) parts.push(`Body Water: ${v('bodyWater')}%`);
+    if (v('extra')) parts.push(`Extra context: ${v('extra')}`);
+
+    if (attachedFiles.length === 0 && parts.length === 0) return null;
+
+    let prompt = `You are a precision health AI coach. `;
+    if (attachedFiles.length > 0) prompt += `Carefully read all attached files and extract every health metric visible. `;
+    prompt += `Analyze ALL data below and give 4-6 concrete, specific, actionable health directives for TODAY.\n`;
+    if (parts.length > 0) prompt += `\nHEALTH DATA:\n${parts.join('\n')}`;
+    prompt += `\n\nRespond ONLY as a JSON array:\n[{"type":"do","icon":"🏃","label":"WORKOUT","text":"..."},{"type":"dont","icon":"🚫","label":"AVOID","text":"..."},{"type":"info","icon":"💡","label":"INSIGHT","text":"..."},{"type":"warn","icon":"⚠️","label":"WATCH","text":"..."}]\nTypes: do=green, dont=red, info=blue, warn=amber. Reference actual numbers. No generic advice. JSON only.`;
+    return prompt;
+  }
+
+  async function analyze() {
+    const apiKey = document.getElementById('apiKey').value.trim();
+    if (!apiKey) { showErr('Please paste your Groq API key at the top first.'); return; }
+    const prompt = buildPrompt();
+    if (!prompt) { showErr('Please connect Google Fit, upload a file, or enter some data first.'); return; }
+
+    const btn = document.getElementById('analyzeBtn');
+    document.getElementById('btnText').style.display = 'none';
+    document.getElementById('dots').style.display = 'flex';
+    btn.disabled = true;
+    document.getElementById('errMsg').innerHTML = '';
+    document.getElementById('responsePanel').style.display = 'none';
+
+    try {
+      const imageFiles = attachedFiles.filter(f => f.isImage);
+      let rawText = '';
+
+      if (imageFiles.length > 0) {
+        const contentParts = imageFiles.map(f => ({ type: 'image_url', image_url: { url: `data:${f.mediaType};base64,${f.base64}` } }));
+        contentParts.push({ type: 'text', text: prompt });
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: 'meta-llama/llama-4-scout-17b-16e-instruct', max_tokens: 1000,
+            messages: [
+              { role: 'system', content: 'You are a health AI. Respond ONLY with a valid JSON array, no markdown.' },
+              { role: 'user', content: contentParts }
+            ]
+          })
+        });
+        const data = await res.json();
+        if (data.error) { showErr(`Groq error: ${data.error.message}`); return; }
+        rawText = data.choices?.[0]?.message?.content || '';
+      } else {
+        const msgs = [...sessionHistory, { role: 'user', content: prompt }];
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: 'llama-3.3-70b-versatile', max_tokens: 1000,
+            messages: [
+              { role: 'system', content: 'You are a health AI. Respond ONLY with a valid JSON array, no markdown.' },
+              ...msgs
+            ]
+          })
+        });
+        const data = await res.json();
+        if (data.error) { showErr(`Groq error: ${data.error.message}`); return; }
+        rawText = data.choices?.[0]?.message?.content || '';
+      }
+
+      sessionHistory.push({ role: 'user', content: prompt }, { role: 'assistant', content: rawText });
+      if (sessionHistory.length > 20) sessionHistory = sessionHistory.slice(-20);
+      renderResponse(rawText);
+      addHistory(rawText);
+
+    } catch(e) {
+      showErr('Connection error. Check your internet and try again.');
+    } finally {
+      btn.disabled = false;
+      document.getElementById('btnText').style.display = 'inline';
+      document.getElementById('dots').style.display = 'none';
+    }
+  }
+
+  function renderResponse(raw) {
+    document.getElementById('responseTime').textContent = new Date().toLocaleTimeString();
+    const container = document.getElementById('directives');
+    container.innerHTML = '';
+    try {
+      JSON.parse(raw.replace(/```json|```/g,'').trim()).forEach((d, i) => {
+        const el = document.createElement('div');
+        el.className = `directive ${d.type||'info'}`;
+        el.style.animationDelay = `${i*0.08}s`;
+        el.innerHTML = `<div class="d-icon">${d.icon||'•'}</div><div><div class="d-label">${d.label||d.type}</div><div class="d-text">${d.text}</div></div>`;
+        container.appendChild(el);
+      });
+    } catch {
+      const el = document.createElement('div');
+      el.className = 'raw'; el.textContent = raw;
+      container.appendChild(el);
+    }
+    const panel = document.getElementById('responsePanel');
+    panel.style.display = 'block';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function showErr(msg) { document.getElementById('errMsg').innerHTML = `<div class="err">⚠️ ${msg}</div>`; }
+
+  function addHistory(raw) {
+    document.getElementById('historySec').style.display = 'block';
+    try {
+      const d = JSON.parse(raw.replace(/```json|```/g,'').trim());
+      const item = document.createElement('div');
+      item.className = 'h-item';
+      item.innerHTML = `<span class="h-time">${new Date().toLocaleTimeString()}</span><span>${d[0]?.text?.substring(0,70)||'Analysis'}...</span>`;
+      document.getElementById('historyList').insertBefore(item, document.getElementById('historyList').firstChild);
+    } catch {}
+  }
+
+  function clearHistory() {
+    sessionHistory = [];
+    document.getElementById('historyList').innerHTML = '';
+    document.getElementById('historySec').style.display = 'none';
+  }
+</script>
+</body>
+</html>
